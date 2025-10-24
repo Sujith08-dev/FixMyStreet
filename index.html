@@ -1,150 +1,111 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FixMyStreet — Civic Issue Reporter</title>
-
-  <!-- ✅ CSS -->
-  <link rel="stylesheet" href="style.css" />
-
-  <!-- ✅ Leaflet (Map) -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-  <!-- ✅ EmailJS SDK -->
-  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
-
-  <!-- ✅ Initialize EmailJS -->
-  <script>
-    (function () {
-      emailjs.init("won8QKYO_JeZu_rhd"); // <-- your actual public key
-      console.log("✅ EmailJS Initialized");
-    })();
-  </script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FixMyStreet</title>
+<!-- Leaflet CSS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+<style>
+    body { font-family: Arial, sans-serif; margin:20px; }
+    h1 { color: #4CAF50; }
+    #map { height: 300px; margin-top: 20px; }
+    .card { border: 1px solid #ccc; padding:20px; border-radius:10px; max-width:400px; }
+    button { padding: 10px 20px; border-radius: 8px; background-color: #4CAF50; color: white; border:none; cursor:pointer; margin-top:10px; }
+    input, textarea { width: 100%; padding:8px; margin-top:8px; margin-bottom:8px; border-radius:5px; border:1px solid #ccc; }
+    #popup { position:fixed; top:20px; right:20px; background:#4CAF50; color:white; padding:15px; border-radius:10px; display:none; }
+    #popup img { max-width:100px; display:block; margin-top:10px; }
+</style>
 </head>
-
 <body>
-  <header class="header">
-    <h1>🛠 FixMyStreet — Your City, Your Voice</h1>
-    <p class="sub">Snap. Pin. Send. — Turn a photo into action.</p>
-  </header>
 
-  <main class="container">
-    <div class="card">
-      <form id="report-form">
-        <label class="field">
-          <span>📸 Photo</span>
-          <input id="photo-input" name="attachment" type="file" accept="image/*" capture="environment" />
-        </label>
+<h1>🛠 FixMyStreet — Together, Let’s Clean Our City</h1>
 
-        <div id="preview-wrap" class="preview-wrap" hidden>
-          <img id="photo-preview" alt="photo preview" />
-        </div>
+<div class="card">
+    <label>📸 Upload Photo</label>
+    <input type="file" id="photoInput" accept="image/*">
 
-        <label class="field">
-          <span>📝 Description</span>
-          <textarea id="description" name="description" rows="3"
-            placeholder="E.g., Pothole near college gate"></textarea>
-        </label>
+    <button id="locBtn">📍 Detect My Location</button>
+    <p id="locationText">Location: Not detected</p>
 
-        <div class="row">
-          <button type="button" id="detect-location" class="btn">📍 Detect My Location</button>
-          <span id="loc-status" class="loc-status">No location</span>
-        </div>
+    <label>📝 Description</label>
+    <textarea id="descInput" rows="3" placeholder="Describe the issue..."></textarea>
 
-        <!-- Hidden fields -->
-        <input type="hidden" id="latitude" name="latitude" />
-        <input type="hidden" id="longitude" name="longitude" />
-        <input type="hidden" id="address" name="address" />
+    <!-- New mailto button -->
+    <button id="mailtoBtn">📧 Send via Mailto</button>
+</div>
 
-        <div class="row">
-          <button type="button" id="send-report" class="btn primary">📤 Send Report</button>
-          <button type="reset" id="reset-btn" class="btn">Reset</button>
-        </div>
-      </form>
-    </div>
+<div id="map"></div>
+<div id="popup"></div>
 
-    <div class="card map-card">
-      <div id="map" class="map"></div>
-      <p class="map-note">Public map preview (submitted reports will display as pins in the final product).</p>
-    </div>
-  </main>
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
 
-  <!-- ✅ Success Popup -->
-  <div id="popup" class="popup" style="display: none;">
-    <div class="popup-inner">
-      <h3>✅ Report Sent</h3>
-      <p>Thanks — your report has been sent to the municipal office.</p>
-      <button id="popup-close" class="btn">Close</button>
-    </div>
-  </div>
+<script>
+let photoData = '';
+let userLat = null;
+let userLon = null;
 
-  <footer class="footer">
-    <small>Built with ❤️ by Team FixMyStreet — Powered by EmailJS, Leaflet & a little hustle.</small>
-  </footer>
+// Photo upload
+document.getElementById('photoInput').addEventListener('change', function(){
+    const file = this.files[0];
+    const reader = new FileReader();
+    reader.onload = function(e){
+        photoData = e.target.result;
+    }
+    reader.readAsDataURL(file);
+});
 
-  <!-- ✅ Popup Styling -->
-  <style>
-    .popup {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      background: rgba(0, 0, 0, 0.4);
-      z-index: 9999;
+// Detect location
+document.getElementById('locBtn').addEventListener('click', function(){
+    if(navigator.geolocation){
+        navigator.geolocation.getCurrentPosition(function(position){
+            userLat = position.coords.latitude;
+            userLon = position.coords.longitude;
+            document.getElementById('locationText').innerText = `Location: ${userLat.toFixed(5)}, ${userLon.toFixed(5)}`;
+            // Initialize map
+            const map = L.map('map').setView([userLat, userLon], 15);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+            L.marker([userLat, userLon]).addTo(map)
+                .bindPopup('Reported Issue')
+                .openPopup();
+        }, function(){ alert("Unable to detect location."); });
+    } else {
+        alert("Geolocation not supported.");
+    }
+});
+
+// Mailto button
+document.getElementById('mailtoBtn').addEventListener('click', function(){
+    const desc = document.getElementById('descInput').value;
+    if(!photoData || !userLat || !userLon || !desc){
+        alert("Please upload photo, detect location, and enter description.");
+        return;
     }
 
-    .popup-inner {
-      background: #fff;
-      padding: 25px 40px;
-      border-radius: 10px;
-      box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
-      text-align: center;
-      max-width: 300px;
-    }
+    const email = "municipal@example.com"; // replace with actual recipient
+    const subject = "New Civic Issue Reported";
+    const body = `
+A civic issue has been reported at:
+Latitude: ${userLat.toFixed(5)}
+Longitude: ${userLon.toFixed(5)}
 
-    .popup-inner .btn {
-      background-color: #333;
-      color: #fff;
-      border: none;
-      padding: 8px 16px;
-      margin-top: 10px;
-      cursor: pointer;
-      border-radius: 6px;
-      transition: background 0.2s ease;
-    }
+Description:
+${desc}
 
-    .popup-inner .btn:hover {
-      background-color: #000;
-    }
-  </style>
+Image (Base64):
+${photoData}
+    `;
 
-  <!-- ✅ Popup Logic -->
-  <script>
-    document.addEventListener("DOMContentLoaded", () => {
-      const popup = document.getElementById("popup");
-      const closeBtn = document.getElementById("popup-close");
+    // Open default mail client / Gmail compose
+    window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
-      // Function to show popup
-      window.showPopup = function () {
-        popup.style.display = "flex";
-      };
-
-      // Function to close popup
-      closeBtn.addEventListener("click", () => {
-        popup.style.display = "none";
-      });
-    });
-  </script>
-
-  <!-- ✅ Your main app logic -->
-  <script src="script.js"></script>
+    // Optional popup
+    const popup = document.getElementById('popup');
+    popup.innerHTML = `<h3>Mail client opened ✅</h3><p>${desc}</p><img src="${photoData}" />`;
+    popup.style.display = "block";
+    setTimeout(()=> popup.style.display = "none", 5000);
+});
+</script>
 </body>
-
 </html>
